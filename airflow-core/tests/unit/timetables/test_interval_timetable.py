@@ -301,6 +301,27 @@ def test_no_catchup_calendar_delta_aligns_to_start_date(
     assert next_info == DagRunInfo.interval(start=expected_start, end=expected_end)
 
 
+@pytest.mark.parametrize(
+    "delta",
+    [
+        datetime.timedelta(milliseconds=100),
+        dateutil.relativedelta.relativedelta(microseconds=100_000),
+    ],
+)
+@time_machine.travel(CURRENT_TIME, tick=False)
+def test_no_catchup_subsecond_delta_on_boundary(
+    delta: datetime.timedelta | dateutil.relativedelta.relativedelta,
+) -> None:
+    timetable = DeltaDataIntervalTimetable(delta)
+    next_info = timetable.next_dagrun_info(
+        last_automated_data_interval=None,
+        restriction=TimeRestriction(earliest=None, latest=None, catchup=False),
+    )
+    assert next_info == DagRunInfo.interval(
+        start=CURRENT_TIME - datetime.timedelta(milliseconds=100), end=CURRENT_TIME
+    )
+
+
 @time_machine.travel(pendulum.DateTime(2026, 6, 29, 12, tzinfo=utc))
 def test_no_catchup_calendar_delta_without_start_date_ends_now() -> None:
     """With no ``start_date`` to anchor on, the interval simply ends at now."""

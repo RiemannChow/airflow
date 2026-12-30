@@ -20,7 +20,6 @@ import datetime
 from typing import TYPE_CHECKING, Any
 
 from dateutil.relativedelta import relativedelta
-from pendulum import DateTime
 
 from airflow._shared.timezones.timezone import coerce_datetime, parse_timezone, utcnow
 from airflow.timetables._cron import CronMixin
@@ -28,6 +27,8 @@ from airflow.timetables._delta import DeltaMixin
 from airflow.timetables.base import DagRunInfo, DataInterval, Timetable
 
 if TYPE_CHECKING:
+    from pendulum import DateTime
+
     from airflow.timetables.base import TimeRestriction
 
 Delta = datetime.timedelta | relativedelta
@@ -214,17 +215,6 @@ class DeltaDataIntervalTimetable(DeltaMixin, _DataIntervalTimetable):
             delta = encode_relativedelta(self._delta)
         return {"delta": delta}
 
-    @staticmethod
-    def _relativedelta_in_seconds(delta: relativedelta) -> int:
-        return (
-            delta.years * 365 * 24 * 60 * 60
-            + delta.months * 30 * 24 * 60 * 60
-            + delta.days * 24 * 60 * 60
-            + delta.hours * 60 * 60
-            + delta.minutes * 60
-            + delta.seconds
-        )
-
     def _round(self, dt: DateTime, anchor: DateTime) -> DateTime:
         """
         Floor ``dt`` to the latest schedule boundary at or before it.
@@ -245,13 +235,18 @@ class DeltaDataIntervalTimetable(DeltaMixin, _DataIntervalTimetable):
             while self._get_next(boundary) <= dt:
                 boundary = self._get_next(boundary)
             return boundary
-        if isinstance(self._delta, datetime.timedelta):
-            delta_in_seconds = self._delta.total_seconds()
-        else:
-            delta_in_seconds = self._relativedelta_in_seconds(self._delta)
-        dt_in_seconds = dt.timestamp()
-        rounded_dt = dt_in_seconds - (dt_in_seconds % delta_in_seconds)
-        return DateTime.fromtimestamp(rounded_dt, tz=dt.tzinfo)
+        delta = self._delta
+        if isinstance(delta, relativedelta):
+            delta = datetime.timedelta(
+                days=delta.days,
+                hours=delta.hours,
+                minutes=delta.minutes,
+                seconds=delta.seconds,
+                microseconds=delta.microseconds,
+            )
+        # Floating-point modulo can move an exact fractional-second boundary back one interval.
+        elapsed = datetime.timedelta(seconds=dt.int_timestamp, microseconds=dt.microsecond)
+        return dt - (elapsed % delta)
 
     def _skip_to_latest(self, earliest: DateTime | None) -> DateTime:
         """
