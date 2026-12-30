@@ -168,6 +168,26 @@ def test_no_catchup_first_starts(
     assert next_info == expected_info
 
 
+def test_manual_run_on_duplicate_event(restricted_timetable: Timetable):
+    run_after = EVENT_DATES[2]
+    assert restricted_timetable.infer_manual_data_interval(run_after=run_after) == DataInterval.exact(
+        run_after
+    )
+
+
+def test_event_on_both_restriction_boundaries(unrestricted_timetable: Timetable):
+    restriction = TimeRestriction(earliest=START_DATE, latest=START_DATE, catchup=True)
+    assert unrestricted_timetable.next_dagrun_info(
+        last_automated_data_interval=DataInterval.exact(BEFORE_DATE), restriction=restriction
+    ) == DagRunInfo.exact(START_DATE)
+    assert (
+        unrestricted_timetable.next_dagrun_info(
+            last_automated_data_interval=DataInterval.exact(START_DATE), restriction=restriction
+        )
+        is None
+    )
+
+
 def test_empty_timetable() -> None:
     empty_timetable = EventsTimetable(event_dates=[])
     next_info = empty_timetable.next_dagrun_info(
